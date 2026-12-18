@@ -102,6 +102,8 @@
 (() => {
 const bridge = window.vkBridge;
 const API_V = '5.199';
+// Адрес посредника на вашем сервере (vk-upload.php). Пусто — загрузка напрямую.
+const PROXY_URL = 'https://broidery.ru/files/vk/vk-upload.php';
 const qs = new URLSearchParams(location.search);
 const APP_ID = parseInt(qs.get('vk_app_id') || '54976561', 10);
 const GROUP_ID = parseInt(qs.get('vk_group_id') || '0', 10);
@@ -345,6 +347,7 @@ function validate(){
 /* ---------- ВК API ---------- */
 function errText(e){
   try {
+    if (e instanceof Error) return e.message || String(e);
     const d = e && (e.error_data || e);
     if (d.error_reason) return typeof d.error_reason === 'string' ? d.error_reason : (d.error_reason.error_msg || JSON.stringify(d.error_reason));
     if (d.error_msg) return d.error_msg;
@@ -379,13 +382,21 @@ async function uploadTile(t, i){
   const srv = await api('appWidgets.getGroupImageUploadServer', {image_type: '160x240'});
   const fd = new FormData(); fd.append('file', blob, 'tile' + (i+1) + '.jpg');
   let resp;
-  try {
-    resp = await fetch(srv.upload_url, {method:'POST', body: fd, headers: {'Authorization': 'Bearer ' + token}});
-  } catch(e) {
-    // запасной вариант: без заголовка (старый способ загрузки)
-    resp = await fetch(srv.upload_url, {method:'POST', body: fd});
+  if (PROXY_URL && !/ВАШ-ДОМЕН/.test(PROXY_URL)) {
+    fd.append('upload_url', srv.upload_url);
+    fd.append('token', token);
+    try { resp = await fetch(PROXY_URL, {method:'POST', body: fd}); }
+    catch(e) { throw new Error('Не удалось связаться с ' + PROXY_URL + ' — проверьте, что файл лежит на сервере и открывается по https.'); }
+  } else {
+    try {
+      resp = await fetch(srv.upload_url, {method:'POST', body: fd, headers: {'Authorization': 'Bearer ' + token}});
+    } catch(e) {
+      try { resp = await fetch(srv.upload_url, {method:'POST', body: fd}); }
+      catch(e2) { throw new Error('ВКонтакте не принимает картинки напрямую из браузера. Нужен посредник vk-upload.php на вашем сервере (PROXY_URL).'); }
+    }
   }
   const text = await resp.text();
+  try { const pe = JSON.parse(text); if (pe && pe.proxy_error) throw new Error('Сервер: ' + pe.proxy_error); } catch(err) { if (err.message && err.message.startsWith('Сервер:')) throw err; }
   let saved;
   let parsed = null; try { parsed = JSON.parse(text); } catch(_) {}
   if (parsed && parsed.hash && parsed.image && !parsed.sha) {
