@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Виджет EmbroideryAI — пульт</title>
+<script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+<style>
+  :root{--bg:#f4f5f7;--card:#fff;--text:#1d1f23;--muted:#6d7885;--accent:#2688eb;--orange:#ff8a1f;--line:#e3e6ea;--err:#e64646;--ok:#4bb34b}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  .wrap{max-width:860px;margin:0 auto;padding:16px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 16px}
+  .card{background:var(--card);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  input[type=text],input[type=url]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fafbfc}
+  input[type=text]:focus,input[type=url]:focus{outline:none;border-color:var(--accent);background:#fff}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>*{flex:1 1 200px}
+  button{font:inherit;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;background:var(--accent);color:#fff;font-weight:600}
+  button.sec{background:#e8eef6;color:#2a5885}
+  button.warn{background:#fdecec;color:var(--err)}
+  button:disabled{opacity:.5;cursor:default}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .tile{display:grid;grid-template-columns:170px 1fr;gap:14px;border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+  .tile:first-of-type{border-top:0;margin-top:0;padding-top:0}
+  .tile h3{margin:0 0 4px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+  canvas.pv{width:160px;height:240px;border-radius:10px;background:#dfe3e8;display:block;cursor:grab;touch-action:none}
+  .sl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:4px}
+  .sl input{flex:1}
+  .cnt{font-size:11px;color:var(--muted);float:right}
+  .cnt.bad{color:var(--err)}
+  .hint{font-size:12px;color:var(--muted)}
+  .msg{padding:10px 12px;border-radius:8px;margin-top:10px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+  .msg.err{background:#fdecec;color:#a02a2a}
+  .msg.ok{background:#e9f6e9;color:#2a6a2a}
+  .msg.info{background:#eef4fb;color:#2a5885}
+  /* предпросмотр как в ВК */
+  .vkw{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 14px 10px}
+  .vkw .t{font-weight:600;margin-bottom:10px}
+  .vkw .tiles{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+  .vkw .ti{flex:0 0 160px}
+  .vkw .ti .im{width:160px;height:240px;border-radius:8px;background:#dfe3e8 center/cover no-repeat}
+  .vkw .ti .tt{margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vkw .ti .dd{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vkw .ti .ll{color:#2a5885;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 30px}
+  footer a{color:var(--orange);text-decoration:none;font-weight:600}
+  @media (max-width:560px){.tile{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Виджет «Плитки» для сообщества</h1>
+  <p class="sub">Карточки с картинками над стеной сообщества: от 3 до 10 штук.</p>
+
+  <div class="card" id="ctx"></div>
+
+  <div class="card">
+    <label>Заголовок виджета (до 100 символов). <b>{name}</b> заменится на имя посетителя <span class="cnt" id="c_title"></span></label>
+    <input type="text" id="w_title" maxlength="100">
+    <div class="row">
+      <div><label>Ссылка с заголовка (необязательно)</label><input type="url" id="w_title_url" placeholder="https://vk.ru/..."></div>
+      <div><label>Текст в футере (только на компьютере, необязательно)</label><input type="text" id="w_more" maxlength="100"></div>
+      <div><label>Ссылка футера</label><input type="url" id="w_more_url" placeholder="https://vk.ru/..."></div>
+    </div>
+    <p class="hint">⚠️ ВКонтакте разрешает в виджете только ссылки на <b>vk.ru / vk.com / vk.me</b>. Ссылки на Boosty и другие сайты не пройдут: ведите на пост, статью или VK Донат в сообществе, а уже оттуда на Boosty.</p>
+  </div>
+
+  <div class="card">
+    <div class="bar" style="justify-content:space-between">
+      <b>Плитки</b>
+      <div class="bar">
+        <button class="sec" id="addTile">+ Плитка</button>
+      </div>
+    </div>
+    <p class="hint">Картинку можно двигать мышкой или пальцем прямо в окошке, колёсиком или ползунком менять масштаб. Отрежьте лишнее: на плитке видна только эта область 2:3. Описание видно только на компьютере.</p>
+    <div id="tiles"></div>
+  </div>
+
+  <div class="card">
+    <b>Предпросмотр</b>
+    <div class="vkw" id="preview" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <div class="bar">
+      <button id="install">Установить виджет в сообщество</button>
+      <button class="sec" id="update">Обновить без окна подтверждения</button>
+      <button class="sec" id="exportBtn">Сохранить настройки в файл</button>
+      <button class="sec" id="importBtn">Загрузить из файла</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <footer>Сделано для <b>EmbroideryAI</b> · <a href="https://boosty.to/embroiderydesign" target="_blank" rel="noopener">Boosty</a></footer>
+</div>
+
+<script>
+(() => {
+const bridge = window.vkBridge;
+const API_V = '5.199';
+const qs = new URLSearchParams(location.search);
+const APP_ID = parseInt(qs.get('vk_app_id') || '54976561', 10);
+const GROUP_ID = parseInt(qs.get('vk_group_id') || '0', 10);
+const ROLE = qs.get('vk_viewer_group_role') || '';
+const STORE_KEY = 'eai_widget_cfg_' + (GROUP_ID || 'nogroup');
+const IMG_KEY = 'eai_widget_imgs_' + (GROUP_ID || 'nogroup');
+
+let token = null;
+let tiles = [];
+let iconCache = {}; // hash картинки -> icon_id
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function log(text, kind='info'){
+  const d = document.createElement('div');
+  d.className = 'msg ' + kind; d.textContent = text;
+  $('log').prepend(d);
+}
+function safeGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function safeSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+
+if (bridge) bridge.send('VKWebAppInit').catch(()=>{});
+
+/* ---------- контекст ---------- */
+function renderCtx(){
+  const box = $('ctx');
+  if (!bridge || !qs.get('vk_app_id')) {
+    box.innerHTML = '<div class="msg info">Страница открыта вне ВКонтакте. Здесь можно подготовить плитки и сохранить их в файл, а устанавливать виджет нужно из приложения внутри сообщества.</div>';
+    return;
+  }
+  if (!GROUP_ID) {
+    box.innerHTML = '<b>Шаг 1.</b> Добавьте приложение в своё сообщество, затем откройте его оттуда (Управление → Приложения, или кнопка приложения в сообществе).<div class="bar" style="margin-top:10px"><button id="addToGroup">Добавить в сообщество</button></div>';
+    $('addToGroup').onclick = async () => {
+      try {
+        const r = await bridge.send('VKWebAppAddToCommunity');
+        log('Добавлено в сообщество id ' + r.group_id + '. Теперь откройте приложение из этого сообщества.', 'ok');
+      } catch(e){ log('Не получилось добавить: ' + errText(e), 'err'); }
+    };
+    return;
+  }
+  box.innerHTML = 'Сообщество: <b>id ' + GROUP_ID + '</b> · ваша роль: <b>' + esc(ROLE || 'неизвестно') + '</b>' +
+    (ROLE !== 'admin' ? '<div class="msg err">Ставить виджет может только администратор сообщества.</div>' : '');
+}
+
+/* ---------- плитки ---------- */
+function defaultCfg(){
+  return {
+    title: 'Привет, {name}! Уровни подписки:',
+    title_url: '', more: '', more_url: '',
+    tiles: [
+      {title:'Вышивальщик · 650 ₽', descr:'10 дизайнов в месяц, Студия Лайт', url:'https://vk.ru/market/product/quotvyshivalschik-obuchayuschiy-blog-26308554-12684642', link:'Подписаться', link_url:'https://vk.ru/market/product/quotvyshivalschik-obuchayuschiy-blog-26308554-12684642'},
+      {title:'Вышивальщик + · 890 ₽', descr:'Полная Студия, Шкатулка, 10 дизайнов', url:'https://vk.ru/market-26308554', link:'Подписаться', link_url:'https://vk.ru/market-26308554'},
+      {title:'Продвинутый · 950 ₽', descr:'Уроки, мастер-классы, Студия', url:'https://vk.ru/market/product/quotprodvinuty-vyshivalschik-obuchayuschiy-blog-26308554-12099565', link:'Подписаться', link_url:'https://vk.ru/market/product/quotprodvinuty-vyshivalschik-obuchayuschiy-blog-26308554-12099565'},
+      {title:'Мастер · 1500 ₽', descr:'Все курсы и поддержка преподавателей', url:'https://vk.ru/market-26308554', link:'Подписаться', link_url:'https://vk.ru/market-26308554'}
+    ]
+  };
+}
+
+function newTile(d={}){
+  return {title:d.title||'', descr:d.descr||'', url:d.url||'', link:d.link||'', link_url:d.link_url||'',
+          icon_id:d.icon_id||'', img:null, imgSrc:d.imgSrc||'', zoom:d.zoom||1, ox:d.ox??0.5, oy:d.oy??0.5};
+}
+
+function loadCfg(){
+  let cfg = null;
+  try { cfg = JSON.parse(safeGet(STORE_KEY) || 'null'); } catch(e){}
+  try { iconCache = JSON.parse(safeGet(IMG_KEY) || '{}') || {}; } catch(e){ iconCache = {}; }
+  applyCfg(cfg || defaultCfg());
+}
+function applyCfg(cfg){
+  $('w_title').value = cfg.title || '';
+  $('w_title_url').value = cfg.title_url || '';
+  $('w_more').value = cfg.more || '';
+  $('w_more_url').value = cfg.more_url || '';
+  tiles = (cfg.tiles || []).map(newTile);
+  tiles.forEach(t => { if (t.imgSrc) loadImageInto(t, t.imgSrc); });
+  renderTiles();
+}
+function cfgObj(withImages){
+  return {
+    title: $('w_title').value, title_url: $('w_title_url').value, more: $('w_more').value, more_url: $('w_more_url').value,
+    tiles: tiles.map(t => ({title:t.title, descr:t.descr, url:t.url, link:t.link, link_url:t.link_url, icon_id:t.icon_id,
+      zoom:t.zoom, ox:t.ox, oy:t.oy, imgSrc: withImages ? t.imgSrc : ''}))
+  };
+}
+function saveCfg(){
+  // картинки храним, только если влезают
+  const full = JSON.stringify(cfgObj(true));
+  try { localStorage.setItem(STORE_KEY, full); }
+  catch(e){ safeSet(STORE_KEY, JSON.stringify(cfgObj(false))); }
+}
+
+function renderTiles(){
+  const box = $('tiles'); box.innerHTML = '';
+  tiles.forEach((t, i) => {
+    const el = document.createElement('div'); el.className = 'tile';
+    el.innerHTML = `
+      <div>
+        <canvas class="pv" width="480" height="720"></canvas>
+        <div class="sl">🔍<input type="range" min="1" max="4" step="0.01" value="${t.zoom}" data-k="zoom"></div>
+        <div class="bar" style="margin-top:6px"><button class="sec" data-a="pick" style="width:160px">${t.imgSrc||t.icon_id?'Заменить картинку':'Выбрать картинку'}</button></div>
+        <input type="file" accept="image/*" hidden>
+      </div>
+      <div>
+        <h3>Плитка ${i+1}
+          <span class="bar">
+            <button class="sec" data-a="up" title="Выше">↑</button>
+            <button class="sec" data-a="down" title="Ниже">↓</button>
+            <button class="warn" data-a="del" title="Удалить">✕</button>
+          </span>
+        </h3>
+        <label>Заголовок плитки <span class="cnt"></span></label>
+        <input type="text" data-f="title" maxlength="50" value="${esc(t.title)}">
+        <label>Описание, до 50 символов <span class="cnt"></span></label>
+        <input type="text" data-f="descr" maxlength="50" value="${esc(t.descr)}">
+        <label>Ссылка на всю плитку</label>
+        <input type="url" data-f="url" value="${esc(t.url)}" placeholder="https://vk.ru/...">
+        <div class="row">
+          <div><label>Текст ссылки под плиткой <span class="cnt"></span></label><input type="text" data-f="link" maxlength="50" value="${esc(t.link)}" placeholder="Подписаться"></div>
+          <div><label>Куда ведёт эта ссылка</label><input type="url" data-f="link_url" value="${esc(t.link_url)}" placeholder="https://vk.ru/..."></div>
+        </div>
+        ${t.icon_id && !t.imgSrc ? '<p class="hint">Картинка уже загружена во ВКонтакте (id '+esc(t.icon_id)+').</p>' : ''}
+      </div>`;
+    const cv = el.querySelector('canvas'); t.canvas = cv; drawTile(t);
+    const file = el.querySelector('input[type=file]');
+    el.querySelector('[data-a=pick]').onclick = () => file.click();
+    file.onchange = () => {
+      const f = file.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => { t.zoom = 1; t.ox = 0.5; t.oy = 0.5; t.icon_id = ''; loadImageInto(t, r.result, true); };
+      r.readAsDataURL(f);
+    };
+    el.querySelector('[data-k=zoom]').oninput = e => { t.zoom = +e.target.value; t.icon_id=''; drawTile(t); changed(); };
+    el.querySelectorAll('[data-f]').forEach(inp => {
+      const upd = () => { t[inp.dataset.f] = inp.value; counter(inp); changed(); };
+      inp.oninput = upd; counter(inp);
+    });
+    el.querySelector('[data-a=up]').onclick = () => { if (i>0){ [tiles[i-1],tiles[i]]=[tiles[i],tiles[i-1]]; renderTiles(); changed(); } };
+    el.querySelector('[data-a=down]').onclick = () => { if (i<tiles.length-1){ [tiles[i+1],tiles[i]]=[tiles[i],tiles[i+1]]; renderTiles(); changed(); } };
+    el.querySelector('[data-a=del]').onclick = () => {
+      if (tiles.length <= 3) { log('Минимум 3 плитки: так требует ВКонтакте.', 'err'); return; }
+      tiles.splice(i,1); renderTiles(); changed();
+    };
+    enableDrag(t, cv);
+    box.appendChild(el);
+  });
+  $('addTile').disabled = tiles.length >= 10;
+  renderPreview();
+}
+
+function counter(inp){
+  const lab = inp.previousElementSibling; if (!lab) return;
+  const c = lab.querySelector('.cnt'); if (!c) return;
+  const max = +inp.getAttribute('maxlength') || 0;
+  c.textContent = inp.value.length + (max ? ' / ' + max : '');
+  c.classList.toggle('bad', max && inp.value.length > max);
+}
+
+function loadImageInto(t, src, mark){
+  const img = new Image();
+  img.onload = () => { t.img = img; t.imgSrc = src; drawTile(t); if (mark){ renderTiles(); changed(); } else renderPreview(); };
+  img.src = src;
+}
+
+function drawTile(t){
+  const cv = t.canvas; if (!cv) return;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#dfe3e8'; ctx.fillRect(0,0,480,720);
+  if (!t.img) {
+    ctx.fillStyle = '#99a2ad'; ctx.font = '600 34px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(t.icon_id ? 'загружена в ВК' : 'нет картинки', 240, 370);
+    return;
+  }
+  const W=480,H=720, iw=t.img.naturalWidth, ih=t.img.naturalHeight;
+  const base = Math.max(W/iw, H/ih) * t.zoom;
+  const dw = iw*base, dh = ih*base;
+  const dx = -(dw-W)*t.ox, dy = -(dh-H)*t.oy;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(t.img, dx, dy, dw, dh);
+}
+
+function enableDrag(t, cv){
+  let start=null;
+  cv.addEventListener('pointerdown', e => { if(!t.img) return; start={x:e.clientX,y:e.clientY,ox:t.ox,oy:t.oy}; cv.setPointerCapture(e.pointerId); cv.style.cursor='grabbing'; });
+  cv.addEventListener('pointermove', e => {
+    if (!start) return;
+    const iw=t.img.naturalWidth, ih=t.img.naturalHeight;
+    const base=Math.max(480/iw,720/ih)*t.zoom;
+    const exX=(iw*base-480)/3, exY=(ih*base-720)/3; // в экранных px (canvas 160x240)
+    if (exX>0) t.ox = Math.min(1,Math.max(0, start.ox - (e.clientX-start.x)/exX));
+    if (exY>0) t.oy = Math.min(1,Math.max(0, start.oy - (e.clientY-start.y)/exY));
+    t.icon_id=''; drawTile(t);
+  });
+  const end = () => { if(start){ start=null; cv.style.cursor='grab'; changed(); } };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { if(!t.img) return; e.preventDefault(); t.zoom=Math.min(4,Math.max(1,t.zoom*(e.deltaY<0?1.05:0.95))); t.icon_id=''; drawTile(t); const r=cv.parentElement.querySelector('[data-k=zoom]'); if(r) r.value=t.zoom; changed(); }, {passive:false});
+}
+
+let saveTimer=null;
+function changed(){ renderPreview(); clearTimeout(saveTimer); saveTimer=setTimeout(saveCfg, 400); }
+['w_title','w_title_url','w_more','w_more_url'].forEach(id => $(id).addEventListener('input', () => { if(id==='w_title') $('c_title').textContent=$(id).value.length+' / 100'; changed(); }));
+
+function renderPreview(){
+  const name = 'Елизавета';
+  const title = ($('w_title').value || '').replace(/\{name\}/g, name);
+  const p = $('preview');
+  p.innerHTML = `<div class="t">${esc(title)}</div><div class="tiles">` + tiles.map(t => {
+    const img = t.canvas ? t.canvas.toDataURL('image/jpeg', 0.7) : '';
+    return `<div class="ti"><div class="im" style="background-image:url('${img}')"></div>
+      <div class="tt">${esc(t.title)}</div>${t.descr?`<div class="dd">${esc(t.descr)}</div>`:''}${t.link?`<div class="ll">${esc(t.link)}</div>`:''}</div>`;
+  }).join('') + '</div>' + ($('w_more').value ? `<div class="hint" style="margin-top:6px;color:#2a5885">${esc($('w_more').value)}</div>` : '');
+}
+
+$('addTile').onclick = () => { if (tiles.length<10){ tiles.push(newTile({link:'Подписаться'})); renderTiles(); changed(); } };
+
+/* ---------- проверка ---------- */
+const VK_LINK = /^https:\/\/(m\.)?(vk\.ru|vk\.com|vk\.me)(\/|$)/i;
+function validate(){
+  const errs = [];
+  const T = $('w_title').value.trim();
+  if (!T) errs.push('Нужен заголовок виджета.');
+  if (tiles.length < 3 || tiles.length > 10) errs.push('Плиток должно быть от 3 до 10.');
+  const chk = (u, where) => { if (u && !VK_LINK.test(u.trim())) errs.push(where + ': ссылка должна вести на vk.ru / vk.com / vk.me.'); if (u && /away\.php/i.test(u)) errs.push(where + ': away.php запрещён.'); };
+  chk($('w_title_url').value, 'Ссылка заголовка');
+  if ($('w_more').value && !$('w_more_url').value) errs.push('Для текста в футере нужна ссылка.');
+  chk($('w_more_url').value, 'Ссылка футера');
+  const descrCount = tiles.filter(t => t.descr.trim()).length;
+  if (descrCount && descrCount !== tiles.length) errs.push('Описание должно быть у всех плиток или ни у одной.');
+  tiles.forEach((t,i) => {
+    const n = 'Плитка ' + (i+1);
+    if (!t.title.trim()) errs.push(n + ': нужен заголовок.');
+    if (!t.img && !t.icon_id) errs.push(n + ': нет картинки.');
+    if (t.descr.length > 50) errs.push(n + ': описание длиннее 50 символов.');
+    if (t.link && !t.link_url) errs.push(n + ': у текста ссылки нет адреса.');
+    chk(t.url, n); chk(t.link_url, n + ' (ссылка под плиткой)');
+  });
+  return errs;
+}
+
+/* ---------- ВК API ---------- */
+function errText(e){
+  try {
+    const d = e && (e.error_data || e);
+    if (d.error_reason) return typeof d.error_reason === 'string' ? d.error_reason : (d.error_reason.error_msg || JSON.stringify(d.error_reason));
+    if (d.error_msg) return d.error_msg;
+    return JSON.stringify(d);
+  } catch(_) { return String(e); }
+}
+async function api(method, params){
+  const r = await bridge.send('VKWebAppCallAPIMethod', {method, params: Object.assign({v: API_V, access_token: token}, params)});
+  if (r.error) throw r.error;
+  return r.response;
+}
+async function getToken(){
+  if (token) return token;
+  const r = await bridge.send('VKWebAppGetCommunityToken', {app_id: APP_ID, group_id: GROUP_ID, scope: 'app_widget'});
+  token = r.access_token;
+  return token;
+}
+function canvasBlob(cv){ return new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92)); }
+async function hashBlob(b){
+  const buf = await b.arrayBuffer();
+  const h = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+function b64utf8(s){ return btoa(unescape(encodeURIComponent(s))); }
+
+async function uploadTile(t, i){
+  if (!t.img) return t.icon_id; // старая картинка, уже во ВК
+  const blob = await canvasBlob(t.canvas);
+  const h = await hashBlob(blob);
+  if (iconCache[h]) { t.icon_id = iconCache[h]; return t.icon_id; }
+  log('Загружаю картинку плитки ' + (i+1) + '…');
+  const srv = await api('appWidgets.getGroupImageUploadServer', {image_type: '160x240'});
+  const fd = new FormData(); fd.append('file', blob, 'tile' + (i+1) + '.jpg');
+  let resp;
+  try {
+    resp = await fetch(srv.upload_url, {method:'POST', body: fd, headers: {'Authorization': 'Bearer ' + token}});
+  } catch(e) {
+    // запасной вариант: без заголовка (старый способ загрузки)
+    resp = await fetch(srv.upload_url, {method:'POST', body: fd});
+  }
+  const text = await resp.text();
+  let saved;
+  let parsed = null; try { parsed = JSON.parse(text); } catch(_) {}
+  if (parsed && parsed.hash && parsed.image && !parsed.sha) {
+    saved = await api('appWidgets.saveGroupImage', {hash: parsed.hash, image: parsed.image}); // старый формат ответа
+  } else {
+    saved = await api('appWidgets.saveGroupImage', {image: b64utf8(text)});
+  }
+  t.icon_id = saved.id;
+  iconCache[h] = saved.id; safeSet(IMG_KEY, JSON.stringify(iconCache));
+  return t.icon_id;
+}
+
+function buildCode(){
+  const w = {};
+  const title = $('w_title').value.trim();
+  const hasName = /\{name\}/.test(title);
+  if ($('w_title_url').value.trim()) w.title_url = $('w_title_url').value.trim();
+  if ($('w_more').value.trim()) { w.more = $('w_more').value.trim(); w.more_url = $('w_more_url').value.trim(); }
+  w.tiles = tiles.map(t => {
+    const o = {title: t.title.trim(), icon_id: t.icon_id};
+    if (t.descr.trim()) o.descr = t.descr.trim();
+    if (t.url.trim()) o.url = t.url.trim();
+    if (t.link.trim()) { o.link = t.link.trim(); o.link_url = t.link_url.trim(); }
+    return o;
+  });
+  let titleExpr;
+  if (hasName) {
+    const parts = title.split('{name}').map(s => JSON.stringify(s));
+    titleExpr = parts.join(' + nm + ');
+  } else titleExpr = JSON.stringify(title);
+  const body = JSON.stringify(w).slice(1, -1); // без внешних скобок
+  let code = '';
+  if (hasName) {
+    code += 'var nm = "друг";\n';
+    code += 'if (Args.uid > 0) { var u = API.users.get({"user_ids": Args.uid}); if (u.length > 0) { nm = u[0].first_name; } }\n';
+  }
+  code += 'return {"title": ' + titleExpr + ', ' + body + '};';
+  return code;
+}
+
+async function prepare(){
+  if (!bridge || !GROUP_ID) throw {error_msg: 'Откройте приложение из сообщества, в котором ставим виджет.'};
+  const errs = validate();
+  if (errs.length) throw {error_msg: 'Исправьте:\n• ' + errs.join('\n• ')};
+  await getToken();
+  for (let i=0;i<tiles.length;i++) await uploadTile(tiles[i], i);
+  saveCfg();
+  return buildCode();
+}
+
+$('install').onclick = async () => {
+  const b = $('install'); b.disabled = true;
+  try {
+    const code = await prepare();
+    await bridge.send('VKWebAppShowCommunityWidgetPreviewBox', {group_id: GROUP_ID, type: 'tiles', code});
+    log('Готово! Виджет установлен. Обновите страницу сообщества.', 'ok');
+  } catch(e){ log('Ошибка: ' + errText(e), 'err'); }
+  b.disabled = false;
+};
+$('update').onclick = async () => {
+  const b = $('update'); b.disabled = true;
+  try {
+    const code = await prepare();
+    await api('appWidgets.update', {type: 'tiles', code});
+    log('Виджет обновлён. Если не видно, обновите страницу сообщества (не чаще раза в 30 секунд).', 'ok');
+  } catch(e){ log('Ошибка: ' + errText(e) + '\nЕсли виджет ещё ни разу не ставили, нажмите «Установить виджет в сообщество».', 'err'); }
+  b.disabled = false;
+};
+
+/* ---------- файл настроек ---------- */
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(cfgObj(true), null, 1)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vidzhet-embroideryai.json'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = () => {
+  const f = $('importFile').files[0]; if (!f) return;
+  f.text().then(t => { applyCfg(JSON.parse(t)); saveCfg(); log('Настройки загружены.', 'ok'); }).catch(e => log('Не удалось прочитать файл: ' + e, 'err'));
+};
+
+renderCtx();
+loadCfg();
+$('c_title').textContent = $('w_title').value.length + ' / 100';
+})();
+</script>
+</body>
+</html>
