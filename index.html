@@ -22,6 +22,7 @@
   button.sec{background:#e8eef6;color:#2a5885}
   button.warn{background:#fdecec;color:var(--err)}
   button:disabled{opacity:.5;cursor:default}
+  button.on{background:var(--accent);color:#fff}
   .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .tile{display:grid;grid-template-columns:170px 1fr;gap:14px;border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
   .tile:first-of-type{border-top:0;margin-top:0;padding-top:0}
@@ -56,6 +57,15 @@
   <p class="sub">Карточки с картинками над стеной сообщества: от 3 до 10 штук.</p>
 
   <div class="card" id="ctx"></div>
+
+  <div class="card">
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:inherit;margin:0"><input type="checkbox" id="w_split"> <b>Разные виджеты подписчикам и новичкам</b></label>
+    <div class="bar" id="setTabs" style="margin-top:10px">
+      <button class="sec" data-set="members">Подписчикам сообщества</button>
+      <button class="sec" data-set="guests">Новичкам (ещё не вступили)</button>
+    </div>
+    <p class="hint" id="setHint"></p>
+  </div>
 
   <div class="card">
     <label>Заголовок виджета (до 100 символов). <b>{name}</b> заменится на имя посетителя <span class="cnt" id="c_title"></span></label>
@@ -168,6 +178,51 @@ function newTile(d={}){
           icon_id:d.icon_id||'', img:null, imgSrc:d.imgSrc||'', zoom:d.zoom||1, ox:d.ox??0.5, oy:d.oy??0.5};
 }
 
+// два набора: подписчикам (members) и новичкам (guests)
+let split = false, active = 'members';
+let sets = { members: null, guests: null };
+function defaultGuests(){
+  return {
+    title: 'Добро пожаловать в Вышивонию, {name}!',
+    title_url: '', more: '', more_url: '',
+    tiles: [
+      {title:'Бесплатные дизайны', descr:'Скачай и вышей уже сегодня', url:'https://vk.ru/@embroideryai-besplatnye-dizainy-mashinnoi-vyshivki', link:'Скачать', link_url:'https://vk.ru/@embroideryai-besplatnye-dizainy-mashinnoi-vyshivki'},
+      {title:'Технологии вышивки', descr:'Стабилизаторы, ткани, запяливание', url:'https://vk.ru/@embroideryai-tehnologii-mashinnoi-vyshivki-s-chego-nachat', link:'Читать', link_url:'https://vk.ru/@embroideryai-tehnologii-mashinnoi-vyshivki-s-chego-nachat'},
+      {title:'Студия НейроКрафт', descr:'Своя картинка → дизайн вышивки', url:'https://vk.ru/@embroideryai-studiya-neirokraft-dizain-vyshivki-iz-svoei-kartinki', link:'Попробовать бесплатно', link_url:'https://vk.ru/@embroideryai-studiya-neirokraft-dizain-vyshivki-iz-svoei-kartinki'}
+    ]
+  };
+}
+function setFromPlain(p){
+  const o = {title:p.title||'', title_url:p.title_url||'', more:p.more||'', more_url:p.more_url||'', tiles:(p.tiles||[]).map(newTile)};
+  o.tiles.forEach(t => { if (t.imgSrc) loadImageInto(t, t.imgSrc); });
+  return o;
+}
+function setToPlain(o, withImages){
+  return { title:o.title, title_url:o.title_url, more:o.more, more_url:o.more_url,
+    tiles: o.tiles.map(t => ({title:t.title, descr:t.descr, url:t.url, link:t.link, link_url:t.link_url, icon_id:t.icon_id,
+      zoom:t.zoom, ox:t.ox, oy:t.oy, imgSrc: withImages ? t.imgSrc : ''})) };
+}
+function syncFromUI(){
+  const o = sets[active];
+  o.title = $('w_title').value; o.title_url = $('w_title_url').value; o.more = $('w_more').value; o.more_url = $('w_more_url').value;
+  o.tiles = tiles;
+}
+function showSet(name){
+  active = name;
+  const o = sets[name];
+  $('w_title').value = o.title || ''; $('w_title_url').value = o.title_url || ''; $('w_more').value = o.more || ''; $('w_more_url').value = o.more_url || '';
+  $('c_title').textContent = $('w_title').value.length + ' / 100';
+  tiles = o.tiles;
+  renderTabs(); renderTiles();
+}
+function renderTabs(){
+  $('w_split').checked = split;
+  $('setTabs').style.display = split ? '' : 'none';
+  document.querySelectorAll('#setTabs [data-set]').forEach(b => b.classList.toggle('on', b.dataset.set === active));
+  $('setHint').textContent = split
+    ? (active === 'members' ? 'Сейчас редактируете виджет для тех, кто уже вступил в сообщество.' : 'Сейчас редактируете виджет для тех, кто ещё не вступил (и для гостей без входа в ВК).')
+    : 'Сейчас всем показывается один виджет.';
+}
 function loadCfg(){
   let cfg = null;
   try { cfg = JSON.parse(safeGet(STORE_KEY) || 'null'); } catch(e){}
@@ -175,27 +230,28 @@ function loadCfg(){
   applyCfg(cfg || defaultCfg());
 }
 function applyCfg(cfg){
-  $('w_title').value = cfg.title || '';
-  $('w_title_url').value = cfg.title_url || '';
-  $('w_more').value = cfg.more || '';
-  $('w_more_url').value = cfg.more_url || '';
-  tiles = (cfg.tiles || []).map(newTile);
-  tiles.forEach(t => { if (t.imgSrc) loadImageInto(t, t.imgSrc); });
-  renderTiles();
+  if (cfg && cfg.sets) {
+    split = !!cfg.split;
+    sets.members = setFromPlain(cfg.sets.members || defaultCfg());
+    sets.guests = setFromPlain(cfg.sets.guests || defaultGuests());
+  } else {
+    split = false;
+    sets.members = setFromPlain(cfg || defaultCfg());
+    sets.guests = setFromPlain(defaultGuests());
+  }
+  showSet('members');
 }
 function cfgObj(withImages){
-  return {
-    title: $('w_title').value, title_url: $('w_title_url').value, more: $('w_more').value, more_url: $('w_more_url').value,
-    tiles: tiles.map(t => ({title:t.title, descr:t.descr, url:t.url, link:t.link, link_url:t.link_url, icon_id:t.icon_id,
-      zoom:t.zoom, ox:t.ox, oy:t.oy, imgSrc: withImages ? t.imgSrc : ''}))
-  };
+  syncFromUI();
+  return { split, sets: { members: setToPlain(sets.members, withImages), guests: setToPlain(sets.guests, withImages) } };
 }
 function saveCfg(){
-  // картинки храним, только если влезают
   const full = JSON.stringify(cfgObj(true));
   try { localStorage.setItem(STORE_KEY, full); }
   catch(e){ safeSet(STORE_KEY, JSON.stringify(cfgObj(false))); }
 }
+$('w_split').onchange = () => { syncFromUI(); split = $('w_split').checked; if (!split) showSet('members'); else renderTabs(); changed(); };
+document.querySelectorAll('#setTabs [data-set]').forEach(b => b.onclick = () => { syncFromUI(); showSet(b.dataset.set); changed(); });
 
 function renderTiles(){
   const box = $('tiles'); box.innerHTML = '';
@@ -322,26 +378,31 @@ $('addTile').onclick = () => { if (tiles.length<10){ tiles.push(newTile({link:'�
 
 /* ---------- проверка ---------- */
 const VK_LINK = /^https:\/\/(m\.)?(vk\.ru|vk\.com|vk\.me)(\/|$)/i;
-function validate(){
+function validateSet(o, label){
   const errs = [];
-  const T = $('w_title').value.trim();
-  if (!T) errs.push('Нужен заголовок виджета.');
-  if (tiles.length < 3 || tiles.length > 10) errs.push('Плиток должно быть от 3 до 10.');
-  const chk = (u, where) => { if (u && !VK_LINK.test(u.trim())) errs.push(where + ': ссылка должна вести на vk.ru / vk.com / vk.me.'); if (u && /away\.php/i.test(u)) errs.push(where + ': away.php запрещён.'); };
-  chk($('w_title_url').value, 'Ссылка заголовка');
-  if ($('w_more').value && !$('w_more_url').value) errs.push('Для текста в футере нужна ссылка.');
-  chk($('w_more_url').value, 'Ссылка футера');
-  const descrCount = tiles.filter(t => t.descr.trim()).length;
-  if (descrCount && descrCount !== tiles.length) errs.push('Описание должно быть у всех плиток или ни у одной.');
-  tiles.forEach((t,i) => {
-    const n = 'Плитка ' + (i+1);
-    if (!t.title.trim()) errs.push(n + ': нужен заголовок.');
-    if (!t.img && !t.icon_id) errs.push(n + ': нет картинки.');
-    if (t.descr.length > 50) errs.push(n + ': описание длиннее 50 символов.');
-    if (t.link && !t.link_url) errs.push(n + ': у текста ссылки нет адреса.');
+  const p = label ? label + ': ' : '';
+  if (!(o.title||'').trim()) errs.push(p + 'нужен заголовок виджета.');
+  if (o.tiles.length < 3 || o.tiles.length > 10) errs.push(p + 'плиток должно быть от 3 до 10.');
+  const chk = (u, where) => { if (u && !VK_LINK.test(u.trim())) errs.push(p + where + ': ссылка должна вести на vk.ru / vk.com / vk.me.'); if (u && /away\.php/i.test(u)) errs.push(p + where + ': away.php запрещён.'); };
+  chk(o.title_url, 'ссылка заголовка');
+  if (o.more && !o.more_url) errs.push(p + 'для текста в футере нужна ссылка.');
+  chk(o.more_url, 'ссылка футера');
+  const descrCount = o.tiles.filter(t => t.descr.trim()).length;
+  if (descrCount && descrCount !== o.tiles.length) errs.push(p + 'описание должно быть у всех плиток или ни у одной.');
+  o.tiles.forEach((t,i) => {
+    const n = 'плитка ' + (i+1);
+    if (!t.title.trim()) errs.push(p + n + ': нужен заголовок.');
+    if (!t.img && !t.icon_id) errs.push(p + n + ': нет картинки.');
+    if (t.descr.length > 50) errs.push(p + n + ': описание длиннее 50 символов.');
+    if (t.link && !t.link_url) errs.push(p + n + ': у текста ссылки нет адреса.');
     chk(t.url, n); chk(t.link_url, n + ' (ссылка под плиткой)');
   });
   return errs;
+}
+function validate(){
+  syncFromUI();
+  if (!split) return validateSet(sets.members, '');
+  return validateSet(sets.members, 'Подписчикам').concat(validateSet(sets.guests, 'Новичкам'));
 }
 
 /* ---------- ВК API ---------- */
@@ -375,6 +436,7 @@ function b64utf8(s){ return btoa(unescape(encodeURIComponent(s))); }
 
 async function uploadTile(t, i){
   if (!t.img) return t.icon_id; // старая картинка, уже во ВК
+  if (!t.canvas) { t.canvas = document.createElement('canvas'); t.canvas.width = 480; t.canvas.height = 720; drawTile(t); }
   const blob = await canvasBlob(t.canvas);
   const h = await hashBlob(blob);
   if (iconCache[h]) { t.icon_id = iconCache[h]; return t.icon_id; }
@@ -409,31 +471,35 @@ async function uploadTile(t, i){
   return t.icon_id;
 }
 
-function buildCode(){
+function widgetExpr(o){
   const w = {};
-  const title = $('w_title').value.trim();
-  const hasName = /\{name\}/.test(title);
-  if ($('w_title_url').value.trim()) w.title_url = $('w_title_url').value.trim();
-  if ($('w_more').value.trim()) { w.more = $('w_more').value.trim(); w.more_url = $('w_more_url').value.trim(); }
-  w.tiles = tiles.map(t => {
-    const o = {title: t.title.trim(), icon_id: t.icon_id};
-    if (t.descr.trim()) o.descr = t.descr.trim();
-    if (t.url.trim()) o.url = t.url.trim();
-    if (t.link.trim()) { o.link = t.link.trim(); o.link_url = t.link_url.trim(); }
-    return o;
+  const title = (o.title||'').trim();
+  if ((o.title_url||'').trim()) w.title_url = o.title_url.trim();
+  if ((o.more||'').trim()) { w.more = o.more.trim(); w.more_url = (o.more_url||'').trim(); }
+  w.tiles = o.tiles.map(t => {
+    const x = {title: t.title.trim(), icon_id: t.icon_id};
+    if (t.descr.trim()) x.descr = t.descr.trim();
+    if (t.url.trim()) x.url = t.url.trim();
+    if (t.link.trim()) { x.link = t.link.trim(); x.link_url = t.link_url.trim(); }
+    return x;
   });
-  let titleExpr;
-  if (hasName) {
-    const parts = title.split('{name}').map(s => JSON.stringify(s));
-    titleExpr = parts.join(' + nm + ');
-  } else titleExpr = JSON.stringify(title);
-  const body = JSON.stringify(w).slice(1, -1); // без внешних скобок
+  const titleExpr = /\{name\}/.test(title) ? title.split('{name}').map(x => JSON.stringify(x)).join(' + nm + ') : JSON.stringify(title);
+  return '{"title": ' + titleExpr + ', ' + JSON.stringify(w).slice(1, -1) + '}';
+}
+function buildCode(){
+  const used = split ? [sets.members, sets.guests] : [sets.members];
+  const needName = used.some(o => /\{name\}/.test(o.title||''));
   let code = '';
-  if (hasName) {
+  if (needName) {
     code += 'var nm = "друг";\n';
     code += 'if (Args.uid > 0) { var u = API.users.get({"user_ids": Args.uid}); if (u.length > 0) { nm = u[0].first_name; } }\n';
   }
-  code += 'return {"title": ' + titleExpr + ', ' + body + '};';
+  if (split) {
+    code += 'var mem = 0;\n';
+    code += 'if (Args.uid > 0) { mem = API.groups.isMember({"group_id": ' + GROUP_ID + ', "user_id": Args.uid}); }\n';
+    code += 'if (mem != 1) { return ' + widgetExpr(sets.guests) + '; }\n';
+  }
+  code += 'return ' + widgetExpr(sets.members) + ';';
   return code;
 }
 
@@ -442,7 +508,8 @@ async function prepare(){
   const errs = validate();
   if (errs.length) throw {error_msg: 'Исправьте:\n• ' + errs.join('\n• ')};
   await getToken();
-  for (let i=0;i<tiles.length;i++) await uploadTile(tiles[i], i);
+  const used = split ? [sets.members, sets.guests] : [sets.members];
+  for (const o of used) for (let i=0;i<o.tiles.length;i++) await uploadTile(o.tiles[i], i);
   saveCfg();
   return buildCode();
 }
@@ -480,7 +547,6 @@ $('importFile').onchange = () => {
 
 renderCtx();
 loadCfg();
-$('c_title').textContent = $('w_title').value.length + ' / 100';
 })();
 </script>
 </body>
